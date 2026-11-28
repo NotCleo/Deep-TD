@@ -1,4 +1,4 @@
-nohup python3 paper-code.py --data tao_mode3_LxAxT.npy,airquality_LxAxT.npy \
+nohup python3 main.py --data tao_mode3_LxAxT.npy,airquality_LxAxT.npy \
 >     --device cpu --out results_paper \
 >     --methods dltd,datc,deeptensor,neuralcp,trpca,costco,ntc \
 >     --ratios 0.1,0.2,0.4,0.6,0.8 --outlier-bounds 5,10,20 \
