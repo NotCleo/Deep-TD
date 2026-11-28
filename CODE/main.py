@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 paper-code.py - robust IoT tensor completion: seven methods, two datasets,
-four results.
+the paper's tables and figures.
 
 --------------------------------------------------------------------------------
 WHAT THIS FILE IS
@@ -169,40 +169,57 @@ DeepTensor the stopping point is the regulariser).  No ground truth is read.
 M5 is convex and returns its last iterate.
 
 --------------------------------------------------------------------------------
-OUTPUTS  (under --out)
+OUTPUTS  (under --out; the paper's figures and tables go to <out>/results/)
 --------------------------------------------------------------------------------
-  result1_nrmse_tables.md          Result 1.  One table per dataset (and per
-                                   noise level): rows = outlier bound x missing
-                                   ratio, columns = M1 ... M7, NRMSE averaged
-                                   over the attributes on --eval-set, best of
-                                   every row in bold.
-  result2_convergence_all.png      Result 2.  Grid: one row per dataset, one
-                                   column per missing ratio; every panel draws
-                                   every method's NRMSE against iterations at
-                                   --conv-bound / --conv-noise (default: the
-                                   first of each).
-  result3_convergence_deeptd.png   Result 3.  Grid: one row per dataset, one
-                                   column per outlier bound; every panel draws
-                                   Deep-TD's NRMSE against iterations, one line
-                                   per missing ratio, at --conv-noise.
-  result4_runtime_memory.png       Result 4.  Bar charts, methods on the x
-                                   axis, one bar per dataset: (a) runtime of
-                                   one fit, (b) peak CPU memory of one fit (RSS
-                                   above the job's start), (c) peak GPU memory
-                                   when the fits ran on a GPU.
-  Every panel of every figure labels both its axes.
-  Plumbing: run.log, environment.json, and the job cache
-  <out>/<dataset tag>/raw/<job>.json that makes an interrupted run resumable.
+  table_nrmse.tex / .pdf / .md     NRMSE (lower is better), one table per noise
+                                   level: rows = outlier bound x missing ratio x
+                                   dataset (I, II), columns = the methods; best of
+                                   every row bold blue, second underlined red.
+                                   The .pdf is built when pdflatex is on PATH.
+  table_metrics.tex / .pdf / .csv  Accuracy, Precision, Recall and F1 of the
+                                   outlier decision, NRMSE and R^2 of the
+                                   recovery; one row per method, one column group
+                                   per dataset, mean over every configuration of
+                                   the sweep.  metrics_all.csv has every job.
+  table_params.tex / .pdf          Learned parameters of every method on each
+                                   dataset (network weights and total, i.e. with
+                                   Deep-TD's factor matrices), with each method's
+                                   architecture and training hyper-parameters.
+  fig_convergence.png / .pdf       NRMSE (log) against epochs; one panel per
+                                   dataset x --conv-ratios (default: the lowest and
+                                   the highest ratio), at --conv-bound/--conv-noise.
+  fig_convergence_tdtcn.png        TD-TCN alone, one line per missing ratio, one
+                                   panel per dataset x outlier bound.
+  fig_runtime.png / .pdf           Runtime of one fit (minutes), by method, one bar
+                                   per dataset.
+  fig_gpu_memory.png / .pdf        Peak GPU memory of one fit (GB) (GPU runs).
+  fig_cpu_memory.png / .pdf        Peak host memory of one fit above the job's start.
+  fig_surface_<dataset>_<attr>     3-D surfaces (locations x time) of one attribute
+                                   over a window of the tensor: the clean data
+                                   (before outlier addition), the corrupted input
+                                   (after outlier addition; gaps = missing cells)
+                                   and every method's recovery (after outlier
+                                   removal), at the --surface-ratio scenario.
+  fig_surface_modes_<dataset>      the three mode pairs of the tensor (locations x
+                                   time, attributes x time, locations x
+                                   attributes) before outlier addition, after it,
+                                   and after removal by TD-TCN.
+  Every table is also printed to stdout.
 
-The NRMSE of Results 2 and 3 is the Result-1 number - output rule, NRMSE per
-attribute, mean over attributes - computed at the end of every iteration on a
-fixed random sample of --trace-cells (10^6) evaluation cells, the same sample
-for every method; the large marker at the end of each line is the exact
-Result-1 value of the estimate the fit returned.  Only the jobs a figure draws
-record a curve (all methods at the convergence scenario, Deep-TD at every
-outlier bound of the convergence noise level), and the time the curve takes is
-subtracted from the runtime Result 4 reports; Result 4 averages over untraced
-jobs whenever there are any.
+Runtime and memory are the mean over each method's fits in the sweep (its
+untraced fits when there are any).
+
+Plumbing: run.log, environment.json, and per dataset the job cache
+<out>/<dataset tag>/raw/<job>.json (makes an interrupted run resumable) and
+<out>/<dataset tag>/surface/<job>.npz (the windows the surface figures show).
+
+The curves of the convergence figures are the table's NRMSE - output rule,
+NRMSE per attribute, mean over attributes - computed at the end of every
+iteration on a fixed random sample of --trace-cells (10^6) evaluation cells,
+the same sample for every method.  Only the jobs a figure draws record a curve
+(all methods at the convergence scenario, TD-TCN at every outlier bound of the
+convergence noise level), and the time the curve takes is subtracted from the
+fit's runtime.
 
 --------------------------------------------------------------------------------
 RUN
@@ -210,6 +227,7 @@ RUN
     pip install -r requirements.txt
 
     # 0. smoke test: tiny budgets, truncated time axes, every output appears
+    #    (tables and figures land in <out>/results/)
     python3 paper-code.py --quick --out results_quick
 
     # 1. paper run: 2 datasets x 7 methods x 5 ratios x 3 bounds x 3 noise levels
@@ -223,7 +241,7 @@ RUN
         --t-limit 0,8760 --eval-set observed \
         --jobs 6 --threads-per-job 4
 
-    # redraw the four results from the cache, no recomputation (same flags)
+    # redraw every table and figure from the cache, no recomputation (same flags)
     python3 paper-code.py --stage results ...
 
 Per-dataset flags: --attrs and --attr-names take one group per dataset
@@ -414,9 +432,9 @@ ATTRS: Tuple[str, ...] = DEFAULT_ATTRS
 #: mode 3 make one day - the period of the two diurnal channels M1's temporal
 #: network is given (ten-minute sampling on TAO, hourly on Air Quality).
 DATASET_PROFILES: Tuple[Dict[str, object], ...] = (
-    {"key": "tao", "title": "TAO/TRITON moorings",
+    {"key": "tao", "title": "TAO/TRITON moorings", "short": "TAO/TRITON",
      "attr_names": ("SST", "AIRT", "RH", "T125", "T200"), "slots_per_day": 144},
-    {"key": "air", "title": "Korean Air Quality",
+    {"key": "air", "title": "Korean Air Quality", "short": "Korean Air Quality",
      "attr_names": ("SO2", "CO", "O3", "NO2", "PM10", "PM25"), "slots_per_day": 24},
 )
 #: the tensors looked for next to this file when --data is not given, in order
@@ -449,7 +467,7 @@ ABLATIONS: Tuple[str, ...] = ("dltd_core", "td", "td_res", "cp", "cp_tcn")
 METHODS: Tuple[str, ...] = MAIN_METHODS + ABLATIONS
 
 METHOD_LABEL: Dict[str, str] = {
-    "dltd": "Deep-TD",
+    "dltd": "TD-TCN",
     "datc": "DATC",
     "deeptensor": "DeepTensor",
     "neuralcp": "NeuralCP",
@@ -498,6 +516,22 @@ DASHES: Tuple[object, ...] = ("-", (0, (5, 1.6)), (0, (1.2, 1.2)), (0, (4, 1.4, 
                               (0, (6, 1.5, 2, 1.5)), (0, (1, 2.5)), (0, (8, 1.5, 1, 1.5)))
 MARKERS: Tuple[str, ...] = ("o", "s", "^", "D", "v", "P", "X", "<", ">", "h")
 C_SURFACE = "#fcfcfb"
+
+#: Paper figures (fig_convergence, fig_runtime, ...): one fixed (colour, dash,
+#: width) per method, so a method looks the same in every figure whatever was
+#: run.  Identity never rests on colour alone: every line has its own dash.
+METHOD_STYLE: Dict[str, Tuple[str, object, float]] = {
+    "dltd": ("#2b7bd6", "-", 2.6),
+    "datc": ("#e4643a", (0, (6, 2.6)), 1.6),
+    "deeptensor": ("#1baf7a", (0, (1.4, 1.6)), 2.0),
+    "neuralcp": ("#eda100", (0, (7, 2, 1.6, 2)), 1.6),
+    "trpca": ("#7a5bd1", (0, (2, 1.2, 2, 4)), 1.6),
+    "costco": ("#e87ba4", (0, (3.2, 1.6)), 1.8),
+    "ntc": ("#0b7d1f", (0, (5, 1.6, 1.2, 1.6, 1.2, 1.6)), 1.6),
+}
+#: bar colours of the cost figures, one per dataset
+DATASET_COLOURS: Tuple[str, ...] = ("#5b93d5", "#e8925f", "#6bbf8a", "#b38bd9")
+
 C_INK = "#0b0b0b"
 C_INK_2 = "#52514e"
 C_GRID = "#dcdbd6"
@@ -563,6 +597,17 @@ class Config:
     trace_all: bool = False            # record the NRMSE curve in every job
     trace_cells: int = 1 << 20         # evaluation cells the curve is computed on
                                        # (0 = all of them)
+    conv_ratios: Tuple[float, ...] = ()   # columns of fig_convergence (() = the
+                                          # lowest and the highest ratio)
+    conv_exclude: Tuple[str, ...] = ("trpca",)   # methods fig_convergence leaves out
+
+    # ---- 3-D surfaces ------------------------------------------------------------
+    surface_ratio: float = -1.0        # missing ratio of the surface scenario
+                                       # (-1 = the lowest); bound and noise are
+                                       # --conv-bound and --conv-noise
+    surface_window: int = 0            # instants shown (0 = one day of 10-minute
+                                       # data, one week of hourly data)
+    surface_locations: int = 30        # locations shown (0 = no surfaces)
 
     # ---- budgets (see THE BUDGETS in the header) -------------------------------
     iters: int = 50                    # iterations of EVERY method (x axis of
@@ -692,7 +737,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="paper-code.py",
         description="Robust tensor completion, seven methods, one or more "
-                    "datasets; four results.",
+                    "datasets; the paper's tables and figures.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter)
 
     g = p.add_argument_group("plumbing")
@@ -776,18 +821,34 @@ def build_parser() -> argparse.ArgumentParser:
                         "only the cells removed by the missing ratio, outliers = "
                         "only the corrupted cells")
     g.add_argument("--conv-bound", type=float, default=d.conv_bound,
-                   help="outlier bound of the configurations Result 2 draws "
+                   help="outlier bound of the configurations fig_convergence draws "
                         "(-1 = the first of --outlier-bounds)")
     g.add_argument("--conv-noise", type=float, default=d.conv_noise,
-                   help="noise level of the configurations Results 2 and 3 draw "
+                   help="noise level of the configurations the convergence figures draw "
                         "(-1 = the first of --noise-levels)")
     g.add_argument("--trace-all", action="store_true", default=d.trace_all,
                    help="record the NRMSE curve in every job, not only in the "
-                        "configurations Results 2 and 3 draw (slower; the cost "
+                        "configurations the convergence figures draw (slower; the cost "
                         "is taken off the reported runtimes either way)")
     g.add_argument("--trace-cells", type=int, default=d.trace_cells,
                    help="evaluation cells sampled for the convergence curves "
                         "(0 = all)")
+    g.add_argument("--conv-ratios", default="",
+                   help="missing ratios fig_convergence has a column for "
+                        "(default: the lowest and the highest of --ratios)")
+    g.add_argument("--conv-exclude", default=",".join(d.conv_exclude),
+                   help="methods fig_convergence leaves out (TRPCA's iterations "
+                        "are blocks of ADMM steps, not epochs)")
+
+    g = p.add_argument_group("3-D surfaces")
+    g.add_argument("--surface-ratio", type=float, default=d.surface_ratio,
+                   help="missing ratio of the surface figures (-1 = the lowest); "
+                        "their outlier bound and noise are --conv-bound/--conv-noise")
+    g.add_argument("--surface-window", type=int, default=d.surface_window,
+                   help="instants of the time axis shown (0 = one day of "
+                        "10-minute data, one week of hourly data)")
+    g.add_argument("--surface-locations", type=int, default=d.surface_locations,
+                   help="locations shown, the best-observed ones (0 = no surfaces)")
 
     g = p.add_argument_group("budgets")
     g.add_argument("--iters", type=int, default=d.iters,
@@ -879,7 +940,8 @@ def build_parser() -> argparse.ArgumentParser:
 def config_from_args(argv: Optional[Sequence[str]] = None) -> Config:
     args = build_parser().parse_args(argv)
     cfg = Config()
-    listed = ("ranks", "methods", "ratios", "outlier_bounds", "noise_levels")
+    listed = ("ranks", "methods", "ratios", "outlier_bounds", "noise_levels",
+              "conv_ratios", "conv_exclude")
     for key, value in vars(args).items():
         if key in listed:
             continue
@@ -909,6 +971,19 @@ def config_from_args(argv: Optional[Sequence[str]] = None) -> Config:
     cfg.ratios = tuple(float(v) for v in args.ratios.split(",") if v.strip())
     if not cfg.ratios or any(not 0.0 <= r < 1.0 for r in cfg.ratios):
         raise SystemExit("--ratios wants shares in [0, 1), e.g. 0.1,0.2,0.4,0.6,0.8")
+    def method_list(text: str, flag: str) -> Tuple[str, ...]:
+        names = tuple(m.strip() for m in text.split(",") if m.strip())
+        bad = [m for m in names if m not in METHODS]
+        if bad:
+            raise SystemExit(f"{flag}: unknown method(s) {', '.join(bad)}")
+        return names
+
+    cfg.conv_exclude = method_list(args.conv_exclude, "--conv-exclude")
+    cfg.conv_ratios = tuple(float(v) for v in args.conv_ratios.split(",") if v.strip())
+    for name, wanted in [("--conv-ratios", r) for r in cfg.conv_ratios] + (
+            [("--surface-ratio", cfg.surface_ratio)] if cfg.surface_ratio >= 0 else []):
+        if not any(abs(wanted - r) < 1e-9 for r in cfg.ratios):
+            raise SystemExit(f"{name} {wanted:g} is not one of --ratios")
     for name, wanted, swept in (("--conv-bound", cfg.conv_bound, cfg.outlier_bounds),
                                 ("--conv-noise", cfg.conv_noise, cfg.noise_levels)):
         if wanted >= 0 and not any(abs(wanted - v) < 1e-9 for v in swept):
@@ -959,6 +1034,29 @@ def is_traced(cfg: Config, method: str, ratio: float, bound: float,
         return False
     lead = "dltd" if "dltd" in cfg.methods else cfg.methods[0]
     return method == lead or abs(bound - k) < 1e-9
+
+
+def convergence_ratios(cfg: Config) -> List[float]:
+    """Columns of fig_convergence: --conv-ratios, or the lowest and highest ratio."""
+    if cfg.conv_ratios:
+        return [float(r) for r in cfg.conv_ratios]
+    low, high = min(cfg.ratios), max(cfg.ratios)
+    return [float(low)] if abs(high - low) < 1e-9 else [float(low), float(high)]
+
+
+def surface_scenario(cfg: Config) -> Tuple[float, float, float]:
+    """(ratio, bound, noise) of the jobs that save a window for the 3-D surfaces."""
+    ratio = cfg.surface_ratio if cfg.surface_ratio >= 0 else min(cfg.ratios)
+    bound, noise = convergence_scenario(cfg)
+    return float(ratio), bound, noise
+
+
+def is_surface(cfg: Config, ratio: float, bound: float, noise: float) -> bool:
+    """Does this job save its window of the tensor for the surface figures?"""
+    if cfg.surface_locations <= 0:
+        return False
+    r, k, eta = surface_scenario(cfg)
+    return abs(ratio - r) < 1e-9 and abs(bound - k) < 1e-9 and abs(noise - eta) < 1e-9
 
 
 def scenario_tag(bound: float, noise: float) -> str:
@@ -1212,8 +1310,13 @@ def machine(gpu_index: int = 0) -> Dict[str, object]:
         model = [line.split(":", 1)[1].strip()
                  for line in open("/proc/cpuinfo") if line.startswith("model name")]
         info["cpu_model"] = model[0] if model else "unknown"
-        cores = {line.split(":", 1)[1].strip()
-                 for line in open("/proc/cpuinfo") if line.startswith("core id")}
+        # A core is a (socket, core id) pair: core ids restart on every socket.
+        cores, socket = set(), ""
+        for line in open("/proc/cpuinfo"):
+            if line.startswith("physical id"):
+                socket = line.split(":", 1)[1].strip()
+            elif line.startswith("core id"):
+                cores.add((socket, line.split(":", 1)[1].strip()))
         info["physical_cores"] = len(cores) or info["affinity_cpus"]
     except Exception:
         info["cpu_model"] = platform.processor() or "unknown"
@@ -1318,6 +1421,8 @@ class Dataset:
     full_shape: Tuple[int, int, int]             # as stored
     shape: Tuple[int, int, int]                  # after --attrs and --t-limit
     rows: List[Dict[str, object]] = field(default_factory=list)
+    short: str = ""                  # e.g. "TAO/TRITON", for legends and panel titles
+    out_dir: Optional[Path] = None   # <out>/<tag>
 
     @property
     def label(self) -> str:
@@ -1451,6 +1556,8 @@ def resolve_datasets(cfg: Config) -> List[Dataset]:
         out.append(Dataset(
             index=i, path=path,
             title=str(profile["title"]) if profile is not None else path.stem,
+            short=str(profile.get("short", profile["title"])) if profile is not None
+            else path.stem,
             attr_names=attr_names, attrs=keeps[i], t_limit=limit,
             slots_per_day=max(0, int(per_day)),
             full_shape=(int(stored[0]), int(stored[1]), int(stored[2])),
@@ -1465,26 +1572,34 @@ def dataset_config(cfg: Config, dataset: Dataset) -> Config:
                    slots_per_day=dataset.slots_per_day, shape=dataset.shape)
 
 
-def load_tensor(path: Path, t_limit: int = 0) -> np.ndarray:
-    X = np.load(str(path)).astype(np.float32, copy=False)
-    if X.ndim != 3:
-        raise SystemExit(f"{path} holds a {X.ndim}-way array; a 3-way one is needed")
-    if t_limit and t_limit < X.shape[2]:
-        X = X[:, :, :t_limit].copy()
-    return np.ascontiguousarray(X)
+def load_tensor(path: Path, t_limit: int = 0,
+                keep: Optional[Sequence[int]] = None) -> np.ndarray:
+    """Read only what the run keeps.
+
+    The file is memory-mapped and sliced (attributes, then the first
+    ``t_limit`` instants) before anything is copied, so a job reads the
+    8,760-instant cut of Dataset II instead of all 21,000 instants and then
+    throwing most of them away; every job of the sweep starts with this.
+    """
+    stored = np.load(str(path), mmap_mode="r")
+    if stored.ndim != 3:
+        raise SystemExit(f"{path} holds a {stored.ndim}-way array; a 3-way one is needed")
+    view = stored
+    if keep is not None and len(keep) != stored.shape[1]:
+        view = view[:, list(keep), :]
+    if t_limit and t_limit < view.shape[2]:
+        view = view[:, :, :t_limit]
+    return np.ascontiguousarray(view, dtype=np.float32)
 
 
 def prepare_tensor(path: Path, cfg: Config) -> np.ndarray:
     """Load the tensor and keep the attributes --attrs asks for."""
-    X = load_tensor(path, cfg.t_limit)
-    if X.shape[1] != len(cfg.attr_names):
+    stored = np.load(str(path), mmap_mode="r").shape
+    if len(stored) == 3 and stored[1] != len(cfg.attr_names):
         raise SystemExit(
-            f"{path} has {X.shape[1]} attributes on mode 2 but {len(cfg.attr_names)} "
+            f"{path} has {stored[1]} attributes on mode 2 but {len(cfg.attr_names)} "
             f"labels ({','.join(cfg.attr_names)}); pass the labels with --attr-names")
-    keep = kept_attribute_index(cfg)
-    if len(keep) != X.shape[1]:
-        X = np.ascontiguousarray(X[:, keep, :])
-    return X
+    return load_tensor(path, cfg.t_limit, kept_attribute_index(cfg))
 
 
 @dataclass
@@ -2130,6 +2245,11 @@ def drain_device() -> None:
     """Wait for the device's queue, so a clock started next times only what follows."""
     if torch.cuda.is_available() and torch.empty(0).is_cuda:
         torch.cuda.synchronize()
+
+
+def _n_params(*modules: Optional[nn.Module]) -> int:
+    """Learned weights of some modules (the parameter table; read, never changed)."""
+    return int(sum(p.numel() for m in modules if m is not None for p in m.parameters()))
 
 
 def clone_state(module: nn.Module) -> Dict[str, object]:
@@ -2839,6 +2959,13 @@ class TuckerTCN:
         model = self.model_tensor()
 
         info = self.tracker.info(K)
+        if self.dictionary == "cp":
+            factors = (self.L + self.A + self.T) * self.r3
+        else:
+            core = self.r1 * self.r2 * self.r3 if self.r3 < self.r1 * self.r2 else 0
+            factors = self.L * self.r1 + self.A * self.r2 + core + self.T * self.r3
+        info.update(rank1=self.r1, rank2=self.r2, params_network=_n_params(self.net),
+                    params_factors=int(factors))
         info.update(self.stage_info, best_iteration=self.best_iteration,
                     rank3=self.r3, dictionary=self.dictionary, prior=self.use_prior,
                     residual_stage=self.residual_stage,
@@ -3188,7 +3315,10 @@ def run_datc(exp: Experiment, cfg: Config):
     if best_state is not None:
         generator.load_state_dict(best_state)
     model = destandardise(lay_down(), mu, sd)
-    return model, tracker.points, tracker.seconds, {"info": tracker.info(K)}
+    info = tracker.info(K)
+    info.update(params_network=_n_params(generator, discriminator),
+                params_generator=_n_params(generator))
+    return model, tracker.points, tracker.seconds, {"info": info}
 
 
 # ==============================================================================
@@ -3317,7 +3447,9 @@ def run_deeptensor(exp: Experiment, cfg: Config):
     if best_state is not None:
         nets.load_state_dict(best_state)
     model = destandardise(current(), mu, sd)
-    return model, tracker.points, tracker.seconds, {"info": tracker.info(K)}
+    info = tracker.info(K)
+    info.update(params_network=_n_params(nets))
+    return model, tracker.points, tracker.seconds, {"info": info}
 
 
 # ==============================================================================
@@ -3418,8 +3550,10 @@ def run_neuralcp(exp: Experiment, cfg: Config):
     if best_state is not None:
         model.load_state_dict(best_state)
     full = predict_at(None).reshape(L, A, T)
+    info = tracker.info(K)
+    info.update(params_network=_n_params(model))
     return (destandardise(full, mu, sd), tracker.points, tracker.seconds,
-            {"info": tracker.info(K)})
+            {"info": info})
 
 
 # ==============================================================================
@@ -3513,7 +3647,8 @@ def run_trpca(exp: Experiment, cfg: Config):
             break
 
     info = tracker.info(used)
-    info.update(stopped="tolerance" if converged else "budget", admm_steps=steps)
+    info.update(stopped="tolerance" if converged else "budget", admm_steps=steps,
+                params_network=0)
     return (destandardise(Low.cpu().numpy(), mu, sd), tracker.points,
             tracker.seconds, {"info": info})
 
@@ -3588,8 +3723,10 @@ def run_costco(exp: Experiment, cfg: Config):
     if best_state is not None:
         model.load_state_dict(best_state)
     full = predict_at(None).reshape(L, A, T)
+    info = tracker.info(K)
+    info.update(params_network=_n_params(model))
     return (destandardise(full, mu, sd), tracker.points, tracker.seconds,
-            {"info": tracker.info(K)})
+            {"info": info})
 
 
 # ==============================================================================
@@ -3687,8 +3824,10 @@ def run_ntc(exp: Experiment, cfg: Config):
     if best_state is not None:
         model.load_state_dict(best_state)
     full = predict_at(None).reshape(L, A, T)
+    info = tracker.info(K)
+    info.update(params_network=_n_params(model))
     return (destandardise(full, mu, sd), tracker.points, tracker.seconds,
-            {"info": tracker.info(K)})
+            {"info": info})
 
 
 # ==============================================================================
@@ -3729,7 +3868,8 @@ def job_key(method: str, ratio: float, bound: float = 0.0, noise: float = 0.0) -
     return f"{method}_r{pct(ratio):03d}_{scenario_tag(bound, noise)}"
 
 
-def _worker_init(threads: int, data: str, cfg: Config) -> None:
+def _worker_init(threads: int, data: str, cfg: Config, out_dir: str = "") -> None:
+    _SHARED["out"] = out_dir
     configure_device(cfg)
     set_threads(threads)
     if mp.parent_process() is not None:
@@ -3738,6 +3878,49 @@ def _worker_init(threads: int, data: str, cfg: Config) -> None:
     _SHARED["X"] = prepare_tensor(Path(data), cfg)
     _SHARED["cfg"] = cfg
     warm_up_device()
+
+
+def surface_window(X: np.ndarray, cfg: Config) -> Tuple[np.ndarray, int, int]:
+    """The window of the tensor the surface figures show.
+
+    The --surface-window instants with the most observed cells (over every
+    location and attribute), and in them the --surface-locations best-observed
+    locations, in their own order.  Read off the raw tensor alone, so every
+    method's job picks the same window.
+    """
+    L, A, T = X.shape
+    per_day = int(cfg.slots_per_day or 0)
+    width = cfg.surface_window or (per_day if per_day >= 96 else 7 * per_day if per_day
+                                   else 144)
+    width = int(max(2, min(T, width)))
+    observed = np.isfinite(X)
+    per_instant = observed.sum(axis=(0, 1)).astype(np.int64)
+    running = np.concatenate([[0], np.cumsum(per_instant)])
+    start = int(np.argmax(running[width:] - running[:-width]))
+    per_location = observed[:, :, start:start + width].sum(axis=(1, 2))
+    n_loc = int(max(1, min(L, cfg.surface_locations)))
+    locations = np.sort(np.argsort(-per_location, kind="stable")[:n_loc])
+    return locations, start, width
+
+
+def save_surface(path: Path, exp: Experiment, X_hat: np.ndarray, flagged: np.ndarray,
+                 cfg: Config, method: str) -> None:
+    """Write the surface window of one job: clean, corrupted, estimate, masks."""
+    locations, start, width = surface_window(exp.X_true, cfg)
+
+    def cut(a: np.ndarray) -> np.ndarray:
+        return np.ascontiguousarray(a[locations][:, :, start:start + width])
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(path.stem + ".partial.npz")
+    np.savez_compressed(
+        temp, locations=locations, start=np.int64(start), attributes=np.array(ATTRS),
+        clean=cut(exp.X_true), corrupted=cut(exp.X_in), available=cut(exp.mask_in),
+        outliers=cut(exp.outliers if exp.outliers is not None
+                     else np.zeros_like(exp.mask_in)),
+        estimate=cut(X_hat), flagged=cut(flagged), method=np.array(method),
+        scenario=np.array([exp.ratio, exp.bound, exp.noise]))
+    os.replace(temp, path)
 
 
 def _run_job(job: Job) -> Dict[str, object]:
@@ -3820,6 +4003,12 @@ def _run_job(job: Job) -> Dict[str, object]:
         row["flagged"] = int(flagged.sum())
         row["fit_info"] = {k: (v if isinstance(v, (int, float, str, bool)) else str(v))
                            for k, v in (extras.get("info") or {}).items()}
+        info = row["fit_info"]
+        if "params_network" in info:                 # for table_params
+            network = int(info.get("params_network", 0) or 0)
+            factors = int(info.get("params_factors", 0) or 0)
+            row["params"] = {"network": network, "factors": factors,
+                             "total": network + factors}
         sets = {"observed": exp.obs0, "hidden": exp.hidden,
                 "outliers": (exp.outliers if exp.outliers is not None
                              else np.zeros_like(exp.obs0))}
@@ -3842,6 +4031,10 @@ def _run_job(job: Job) -> Dict[str, object]:
                               for p in (curve or [])
                               if math.isfinite(float(p["nrmse"]))]
         row["final"] = {"x": used, "nrmse": row["nrmse_mean"][cfg.eval_set]}
+        if is_surface(cfg, ratio, bound, noise) and _SHARED.get("out"):   # for fig_surface_*
+            save_surface(Path(str(_SHARED["out"])) / "surface" / f"{key}.npz", exp, X_hat,
+                         flagged, cfg, method)
+            row["surface"] = True
         row["ok"] = True
     except Exception as error:                       # keep a long sweep alive
         import traceback
@@ -3904,7 +4097,9 @@ def run_experiments(cfg: Config, data: Path, out: Path) -> List[Dict[str, object
             try:
                 row = json.loads(path.read_text())
                 if (row.get("ok") and _row_is_current(row, cfg)
-                        and bool(row.get("traced")) == is_traced(cfg, *job)):
+                        and bool(row.get("traced")) == is_traced(cfg, *job)
+                        and (not is_surface(cfg, job[1], job[2], job[3])
+                             or (out / "surface" / f"{job_key(*job)}.npz").exists())):
                     done.append(row)
                     continue
                 stale += int(bool(row.get("ok")))
@@ -3954,7 +4149,7 @@ def run_experiments(cfg: Config, data: Path, out: Path) -> List[Dict[str, object
     # from a clean process every time.
     context = mp.get_context("spawn")
     with context.Pool(processes=workers, initializer=_worker_init,
-                      initargs=(threads, str(data), cfg),
+                      initargs=(threads, str(data), cfg, str(out)),
                       maxtasksperchild=1) as pool:
         for row in pool.imap_unordered(_run_job, todo):
             (cache / (row["key"] + ".json")).write_text(json.dumps(row, indent=1))
@@ -4025,8 +4220,8 @@ def _report_missing(rows: Sequence[Dict[str, object]], cfg: Config,
     for hole in holes:
         key = job_key(*hole)
         print(f"  {key:<30} {errors.get(key, 'no cached row at all')[:120]}")
-    print("\n  Result 1 prints a missing cell as '-', Results 2 and 3 omit the "
-          "curve and\n  Result 4 averages over the jobs that finished.  "
+    print("\n  The tables print a missing cell as '-', the convergence figures omit "
+          "the curve and\n  the cost figures average over the jobs that finished.  "
           "Re-running writes only the\n  missing jobs: finished ones are cached.")
     LOG.error("%s: %d of %d configuration(s) missing: %s", label, len(holes),
               expected, ", ".join(job_key(*h) for h in holes))
@@ -4034,18 +4229,17 @@ def _report_missing(rows: Sequence[Dict[str, object]], cfg: Config,
 
 
 # ==============================================================================
-# 15.  The four results.  Nothing else is drawn or printed.
+# 15.  The results: the paper's tables and figures, under <out>/results/
 # ==============================================================================
 #
-#   Result 1   result1_nrmse_tables.md          NRMSE averaged over the
-#                                               attributes, outlier bound x
-#                                               missing ratio by method
-#   Result 2   result2_convergence_all.png      NRMSE against iterations, every
-#                                               method; dataset x missing ratio
-#   Result 3   result3_convergence_deeptd.png   NRMSE against iterations,
-#                                               Deep-TD, one line per missing
-#                                               ratio; dataset x outlier bound
-#   Result 4   result4_runtime_memory.png       runtime and memory by method
+#   table_nrmse.tex/.pdf/.md      NRMSE, bound x ratio x dataset by method
+#   table_metrics.tex/.pdf/.csv   Accuracy / Precision / Recall / F1 / NRMSE / R^2
+#   table_params.tex/.pdf         learned parameters and hyper-parameters
+#   fig_convergence.png/.pdf      NRMSE against epochs, all methods
+#   fig_convergence_tdtcn.png     NRMSE against iterations, TD-TCN, every bound
+#   fig_runtime / fig_gpu_memory / fig_cpu_memory   cost of one fit
+#   fig_surface_*                 3-D surfaces before / after outlier addition
+#                                 and after outlier removal
 # ------------------------------------------------------------------------------
 
 def _mpl():
@@ -4053,6 +4247,7 @@ def _mpl():
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    plt.rcdefaults()
     plt.rcParams.update({
         "figure.facecolor": C_SURFACE, "axes.facecolor": C_SURFACE,
         "savefig.facecolor": C_SURFACE, "savefig.bbox": "tight",
@@ -4070,19 +4265,57 @@ def _mpl():
     return plt
 
 
+def _mpl_paper():
+    """The look of the paper's figures: white, 11 pt, light grid, embedded fonts."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    plt.rcdefaults()
+    plt.rcParams.update({
+        "figure.facecolor": "white", "axes.facecolor": "white",
+        "savefig.facecolor": "white", "savefig.bbox": "tight",
+        "savefig.pad_inches": 0.08,
+        "font.family": "DejaVu Sans", "font.size": 11.0,
+        "axes.edgecolor": "#444444", "axes.linewidth": 1.0,
+        "axes.labelcolor": "#222222", "axes.titlecolor": "#222222",
+        "text.color": "#222222", "xtick.color": "#444444", "ytick.color": "#444444",
+        "axes.spines.top": False, "axes.spines.right": False,
+        "grid.color": "#e2e2e2", "grid.linewidth": 0.8,
+        "legend.frameon": False, "pdf.fonttype": 42, "ps.fonttype": 42,
+    })
+    return plt
+
+
+def _save(fig, plt, res: Path, stem: str, dpi: int = 300) -> List[Path]:
+    """Write a figure as PNG and PDF (rasterised artists at the same dpi)."""
+    paths = [res / f"{stem}.png", res / f"{stem}.pdf"]
+    for path in paths:
+        fig.savefig(path, dpi=dpi)
+    plt.close(fig)
+    return paths
+
+
 def _banner(title: str) -> None:
     rule = "=" * 78
     print(f"\n{rule}\n{title}\n{rule}")
 
 
 def _method_names(cfg: Config) -> List[Tuple[str, str, str]]:
-    """``(key, "M1", "Deep-TD")`` for every method run, in the order given."""
+    """``(key, "M1", "TD-TCN")`` for every method run, in the order given."""
     return [(m, f"M{i + 1}", METHOD_LABEL[m]) for i, m in enumerate(cfg.methods)]
 
 
 def _slot(method: str) -> int:
     """A method's fixed palette slot: its position in METHODS, whatever was run."""
     return METHODS.index(method) % len(C_SERIES)
+
+
+def _style(method: str) -> Tuple[str, object, float]:
+    """(colour, dash, width) of a method in the paper figures."""
+    if method in METHOD_STYLE:
+        return METHOD_STYLE[method]
+    slot = _slot(method)
+    return C_SERIES[slot], DASHES[slot % len(DASHES)], 1.6
 
 
 def _scenario_text(bound: float, noise: float) -> str:
@@ -4106,66 +4339,494 @@ EVAL_TEXT: Dict[str, str] = {
 }
 
 
-# ---- Result 1: the NRMSE tables -----------------------------------------------
-
-def _bold_best(values: Sequence[float]) -> List[str]:
-    """Format one table row, lowest NRMSE (as printed) in bold, '-' if missing."""
-    texts = [f"{v:.4f}" if math.isfinite(v) else "-" for v in values]
-    finite = [v for v in values if math.isfinite(v)]
-    if not finite:
-        return texts
-    best = f"{min(finite):.4f}"
-    return [f"**{t}**" if t == best else t for t in texts]
+def _print_table(head: Sequence[str], body: Sequence[Sequence[str]]) -> None:
+    """A plain-text table on stdout, columns padded to their widest cell."""
+    widths = [max(len(str(head[i])), *(len(str(line[i])) for line in body)) if body
+              else len(str(head[i])) for i in range(len(head))]
+    print("  " + "  ".join(str(h).ljust(w) for h, w in zip(head, widths)))
+    print("  " + "  ".join("-" * w for w in widths))
+    for line in body:
+        print("  " + "  ".join(str(v).ljust(w) for v, w in zip(line, widths)))
 
 
-def result1_nrmse_tables(datasets: Sequence[Dataset], cfg: Config, out: Path) -> Path:
-    """Result 1: one table per dataset (and per noise level) in the supplied format."""
-    names = _method_names(cfg)
-    header = ["Outlier Bound", "Missing Ratio"] + [short for _, short, _ in names]
-    several = len(cfg.noise_levels) > 1
-    lines: List[str] = []
-    number = 0
+# ---- LaTeX ------------------------------------------------------------------------
+
+TEX_PREAMBLE = r"""\documentclass[10pt]{article}
+\usepackage[a4paper,margin=1.6cm]{geometry}
+\usepackage{amsmath,booktabs,multirow,xcolor,array,caption,graphicx}
+\captionsetup{labelsep=period,font=small,justification=centering}
+% best = bold blue, second best = underlined red; change here only
+\newcommand{\best}[1]{\textcolor{blue}{\textbf{#1}}}
+\newcommand{\second}[1]{\textcolor{red}{\underline{#1}}}
+\renewcommand{\arraystretch}{1.12}
+\pagestyle{empty}
+\begin{document}
+"""
+
+_TEX_CHARS: Dict[str, str] = {
+    "\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#",
+    "_": r"\_", "{": r"\{", "}": r"\}", "~": r"\textasciitilde{}", "^": r"\^{}",
+    "×": r"$\times$", "λ": r"$\lambda$", "ρ": r"$\rho$", "η": r"$\eta$",
+    "μ": r"$\mu$", "≤": r"$\le$", "ℓ": r"$\ell$", "–": "--", "—": "---",
+    "²": r"$^2$", "·": r"$\cdot$",
+}
+
+
+def _tex(text: object) -> str:
+    """Plain text -> LaTeX, one character at a time (so nothing is escaped twice)."""
+    return "".join(_TEX_CHARS.get(c, c) for c in str(text))
+
+
+def _tex_shape(shape: Sequence[int]) -> str:
+    """(47, 5, 13248) -> ``$47\\times5\\times13{,}248$``."""
+    return "$" + r"\times".join(f"{int(n):,}".replace(",", "{,}") for n in shape) + "$"
+
+
+def _write_tex(path: Path, body: Sequence[str]) -> Path:
+    """Write a standalone LaTeX document and build its PDF when pdflatex exists."""
+    path.write_text(TEX_PREAMBLE + "\n" + "\n".join(body) + "\n\\end{document}\n",
+                    encoding="utf-8")
+    exe = shutil.which("pdflatex")
+    if exe is None:
+        LOG.info("pdflatex is not on PATH; %s is left as LaTeX source", path.name)
+        return path
+    import subprocess
+    try:
+        done = subprocess.run([exe, "-interaction=nonstopmode", "-halt-on-error",
+                               path.name], cwd=str(path.parent), timeout=300,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    except Exception as error:
+        LOG.warning("pdflatex could not run on %s: %s", path.name, error)
+        return path
+    for ext in (".aux", ".out"):
+        path.with_suffix(ext).unlink(missing_ok=True)
+    if done.returncode != 0:
+        tail = done.stdout.decode("utf-8", "replace").strip().splitlines()[-12:]
+        LOG.warning("pdflatex failed on %s (log kept):\n%s", path.name, "\n".join(tail))
+        return path
+    path.with_suffix(".log").unlink(missing_ok=True)
+    return path.with_suffix(".pdf")
+
+
+def _marked(values: Sequence[float], fmt: Callable[[float], str], lower: bool,
+            style: str) -> List[str]:
+    """Format a row (or column) of numbers and mark the best and second best.
+
+    Ranking is on the printed text, so two values that print the same share
+    the mark.  ``style`` is "tex" (\\best / \\second), "md" (bold / italic)
+    or "plain" (a trailing * and +).
+    """
+    empty = {"tex": "--", "md": "-", "plain": "-"}[style]
+    texts = [fmt(v) if math.isfinite(v) else empty for v in values]
+    ranked = sorted({t for t, v in zip(texts, values) if math.isfinite(v)},
+                    key=lambda t: float(t.replace(",", "")), reverse=not lower)
+    first = ranked[0] if ranked else None
+    second = ranked[1] if len(ranked) > 1 else None
+    out = []
+    for t in texts:
+        if t == first:
+            t = {"tex": rf"\best{{{t}}}", "md": f"**{t}**", "plain": f"{t}*"}[style]
+        elif t == second:
+            t = {"tex": rf"\second{{{t}}}", "md": f"_{t}_", "plain": f"{t}+"}[style]
+        out.append(t)
+    return out
+
+
+def _datasets_phrase(datasets: Sequence[Dataset]) -> str:
+    return ("both datasets" if len(datasets) == 2 else
+            datasets[0].label if len(datasets) == 1 else "all datasets")
+
+
+def _datasets_note(datasets: Sequence[Dataset]) -> str:
+    """``Dataset I: TAO/TRITON moorings ($47\\times5\\times13{,}248$); ...``"""
+    return "; ".join(f"{d.label}: {_tex(d.title)} ({_tex_shape(d.shape)})"
+                     for d in datasets)
+
+
+# ---- table_nrmse ------------------------------------------------------------------
+
+def table_nrmse(datasets: Sequence[Dataset], cfg: Config, res: Path) -> Path:
+    """NRMSE tables in the paper's layout: one per noise level; rows outlier bound
+    x missing ratio x dataset, columns the methods; best bold blue, second
+    underlined red.  Also written as Markdown and printed."""
+    names = [(m, METHOD_LABEL[m]) for m in cfg.methods]
+    n_ds, n_m, n_r = len(datasets), len(names), len(cfg.ratios)
+    fmt = lambda v: f"{v:.4f}"                                       # noqa: E731
+    eps = f"{100 * cfg.outlier_ratio:g}"
+    note = (r"$\downarrow$: lower is better. In every row the \best{boldfaced} and "
+            r"\second{underlined}" "\n"
+            r"numbers denote the best and the second-best NRMSE, respectively." "\n"
+            + _datasets_note(datasets) + ". "
+            r"NRMSE $=\lVert\hat{x}-x\rVert_2/\lVert x\rVert_2$ per attribute," "\n"
+            r"averaged over the attributes, scored against the clean values on "
+            + _tex(EVAL_TEXT[cfg.eval_set]) + ".\n"
+            r"\emph{Missing ratio}: share of the observed cells hidden from the "
+            r"method at random." "\n"
+            r"\emph{Outlier bound} $k$: " + eps + r"\% of the remaining cells receive "
+            r"an impulse of $k$ to $" + f"{1 + cfg.outlier_spread:g}" + r"k$" "\n"
+            r"standard deviations of their attribute. \emph{Noise level}: standard "
+            r"deviation of the dense" "\n"
+            r"Gaussian noise added to every remaining cell, as a fraction of the "
+            r"attribute's standard deviation.")
+    tex: List[str] = []
+    md: List[str] = []
+    plain: List[Tuple[str, List[List[str]]]] = []
     for noise in cfg.noise_levels:
-        if several:
-            lines += [f"## Noise level η = {noise:g}", ""]
+        tex += [r"\begin{table}[p]", r"\centering",
+                r"\caption{\textsc{NRMSE ($\downarrow$) of all methods on "
+                + _datasets_phrase(datasets) + r" for various missing ratios and "
+                r"outlier bounds (noise level " + f"{noise:g}" + r")}}",
+                r"\small", r"\setlength{\tabcolsep}{4.2pt}",
+                r"\begin{tabular}{ccc|" + "c" * n_m + "}", r"\toprule",
+                r"\textbf{Outlier} & \textbf{Missing} & \multirow{2}{*}{\textbf{Dataset}} & "
+                + " & ".join(r"\multirow{2}{*}{\textbf{" + _tex(label) + "}}"
+                             for _, label in names) + r" \\",
+                r"\textbf{bound} & \textbf{ratio} & & " + " & ".join([" "] * n_m) + r" \\",
+                r"\midrule", ""]
+        md += [f"**NRMSE (lower is better), noise level η = {noise:g}**", "",
+               "| Outlier bound | Missing ratio | Dataset | "
+               + " | ".join(label for _, label in names) + " |",
+               "|" + " --- |" * (3 + n_m)]
+        body: List[List[str]] = []
+        for b_i, bound in enumerate(cfg.outlier_bounds):
+            tables = [index_results(rows_for(d.rows, bound, noise)) for d in datasets]
+            if b_i:
+                tex.append(r"\midrule")
+            for r_i, ratio in enumerate(cfg.ratios):
+                if r_i:
+                    tex.append(r"\cmidrule{2-" + str(3 + n_m) + "}")
+                for d_i, dataset in enumerate(datasets):
+                    values = [_nrmse_of(tables[d_i].get((m, pct(ratio))), cfg)
+                              for m, _ in names]
+                    numeral = ROMAN[dataset.index] if dataset.index < len(ROMAN) \
+                        else str(dataset.index + 1)
+                    c1 = (r"\multirow{" + str(n_r * n_ds) + "}{*}{" + f"{bound:g}" + "}"
+                          if r_i == 0 and d_i == 0 else "")
+                    c2 = (r"\multirow{" + str(n_ds) + "}{*}{" + f"{pct(ratio)}" + r"\%}"
+                          if d_i == 0 else "")
+                    tex.append(f"{c1} & {c2} & {numeral} & "
+                               + " & ".join(_marked(values, fmt, True, "tex")) + r" \\")
+                    md.append(f"| {bound:g} | {pct(ratio)}% | {numeral} | "
+                              + " | ".join(_marked(values, fmt, True, "md")) + " |")
+                    body.append([f"{bound:g}", f"{pct(ratio)}%", numeral]
+                                + _marked(values, fmt, True, "plain"))
+        tex += [r"\bottomrule", r"\end{tabular}", r"\par\smallskip",
+                r"\begin{minipage}{0.97\linewidth}\footnotesize", note,
+                r"\end{minipage}", r"\end{table}", r"\clearpage", ""]
+        md += [""]
+        plain.append((f"noise level {noise:g}", body))
+    md += ["Best of every row in **bold**, second best in _italics_.  "
+           + "  ".join(d.describe() + "." for d in datasets)]
+    (res / "table_nrmse.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    built = _write_tex(res / "table_nrmse.tex", tex)
+
+    _banner("TABLE  NRMSE of all methods (lower is better; * best, + second) "
+            f"- scored on {EVAL_TEXT[cfg.eval_set]}")
+    for title, body in plain:
+        print(f"\n  {title}")
+        _print_table(["bound", "missing", "data"] + [label for _, label in names], body)
+    print(f"\n  table -> {res / 'table_nrmse.tex'}"
+          + (f", {built}" if built.suffix == ".pdf" else "")
+          + f", {res / 'table_nrmse.md'}")
+    return built
+
+
+# ---- table_metrics ----------------------------------------------------------------
+
+#: (header, LaTeX header, key, higher is better, format)
+METRIC_COLUMNS: Tuple[Tuple[str, str, str, bool, str], ...] = (
+    ("Acc. %", r"Acc.\,(\%)$\uparrow$", "accuracy", True, "{:.2f}"),
+    ("Prec. %", r"Prec.\,(\%)$\uparrow$", "precision", True, "{:.2f}"),
+    ("Rec. %", r"Rec.\,(\%)$\uparrow$", "recall", True, "{:.2f}"),
+    ("F1 %", r"F1\,(\%)$\uparrow$", "f1", True, "{:.2f}"),
+    ("NRMSE", r"NRMSE$\downarrow$", "nrmse", False, "{:.4f}"),
+    ("R2", r"$R^2\uparrow$", "r2", True, "{:.4f}"),
+)
+
+
+def job_scores(row: Dict[str, object], cfg: Config) -> Dict[str, float]:
+    """Detection and recovery scores of one job.
+
+    The outlier decision of a method is the set of readable cells its output
+    rule replaced (:func:`robust_estimate`); against the injected outliers,
+    over the cells it could read:
+
+        TP = caught, FP = replaced but clean, FN = injected but kept,
+        TN = every other readable cell;
+        accuracy = (TP + TN) / readable, precision = TP / (TP + FP),
+        recall = TP / (TP + FN), F1 their harmonic mean.
+
+    NRMSE is the table's number; R^2 is the mean over attributes on --eval-set.
+    """
+    det = row.get("detection") or {}
+    tp = float(det.get("caught", 0.0) or 0.0)
+    flagged = float(det.get("flagged", row.get("flagged", 0.0)) or 0.0)
+    injected = float(det.get("injected", 0.0) or 0.0)
+    readable = float(row.get("observed_in", 0.0) or 0.0)
+    fp, fn = max(0.0, flagged - tp), max(0.0, injected - tp)
+    tn = max(0.0, readable - tp - fp - fn)
+    nan = float("nan")
+    if injected > 0 and readable > 0:
+        precision = tp / flagged if flagged else 0.0
+        recall = tp / injected
+        f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+        accuracy = (tp + tn) / readable
+    else:
+        precision = recall = f1 = accuracy = nan
+    r2 = [float(v) for v in ((row.get("metrics") or {}).get(cfg.eval_set, {})
+                             .get("r2", {}) or {}).values()
+          if v is not None and math.isfinite(float(v))]
+    return {"accuracy": 100 * accuracy, "precision": 100 * precision,
+            "recall": 100 * recall, "f1": 100 * f1, "nrmse": _nrmse_of(row, cfg),
+            "r2": float(np.mean(r2)) if r2 else nan,
+            "tp": tp, "fp": fp, "fn": fn, "tn": tn}
+
+
+def table_metrics(datasets: Sequence[Dataset], cfg: Config, res: Path) -> Path:
+    """Accuracy, Precision, Recall, F1, NRMSE and R^2 of every method, one column
+    group per dataset, mean over every configuration of the sweep."""
+    import csv
+    names = [(m, METHOD_LABEL[m]) for m in cfg.methods]
+    cols = METRIC_COLUMNS
+    means = np.full((len(datasets), len(names), len(cols)), np.nan)
+    counts = np.zeros((len(datasets), len(names)), dtype=int)
+    with open(res / "metrics_all.csv", "w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["dataset", "method", "missing_ratio", "outlier_bound",
+                         "noise_level", "accuracy_pct", "precision_pct", "recall_pct",
+                         "f1_pct", "tp", "fp", "fn", "tn", f"nrmse_{cfg.eval_set}",
+                         "nrmse_observed", "nrmse_hidden", "nrmse_outliers",
+                         f"r2_{cfg.eval_set}", "seconds", "gpu_peak_mb", "cpu_mb"])
+        for d, dataset in enumerate(datasets):
+            for m, (method, label) in enumerate(names):
+                rows = [r for r in dataset.rows if r.get("ok") and r.get("method") == method]
+                scores = [job_scores(r, cfg) for r in rows]
+                counts[d, m] = len(rows)
+                for c, (_, _, key, _, _) in enumerate(cols):
+                    values = [s[key] for s in scores if math.isfinite(s[key])]
+                    if values:
+                        means[d, m, c] = float(np.mean(values))
+                for r, sc in sorted(zip(rows, scores),
+                                    key=lambda p: (p[0]["outlier_bound"], p[0]["noise_level"],
+                                                   p[0]["ratio"])):
+                    nm = r.get("nrmse_mean") or {}
+                    writer.writerow([dataset.label, label, r["ratio"], r["outlier_bound"],
+                                     r["noise_level"]]
+                                    + [f"{sc[k]:.6g}" for k in ("accuracy", "precision",
+                                                                 "recall", "f1", "tp", "fp",
+                                                                 "fn", "tn", "nrmse")]
+                                    + [f"{float(nm.get(k, float('nan'))):.6g}"
+                                       for k in ("observed", "hidden", "outliers")]
+                                    + [f"{sc['r2']:.6g}", f"{float(r.get('seconds', 0)):.2f}",
+                                       f"{float(r.get('gpu_peak_mb', 0) or 0):.1f}",
+                                       f"{float(r.get('memory_mb', 0) or 0):.1f}"])
+
+    # one mark per column of each dataset, ranked across the methods
+    marked_tex = [[[""] * len(cols) for _ in names] for _ in datasets]
+    marked_txt = [[[""] * len(cols) for _ in names] for _ in datasets]
+    for d in range(len(datasets)):
+        for c, (_, _, _, higher, form) in enumerate(cols):
+            fmt = form.format
+            column_tex = _marked(list(means[d, :, c]), fmt, not higher, "tex")
+            column_txt = _marked(list(means[d, :, c]), fmt, not higher, "plain")
+            for m in range(len(names)):
+                marked_tex[d][m][c] = column_tex[m]
+                marked_txt[d][m][c] = column_txt[m]
+
+    n_cfg = len(cfg.ratios) * len(scenarios(cfg))
+    k = len(cols)
+    spec = "l|" + "|".join(["c" * k] * len(datasets))
+    tex = [r"\begin{table}[p]", r"\centering",
+           r"\caption{\textsc{Outlier detection and recovery of all methods on "
+           + _datasets_phrase(datasets) + r" (mean over the " + str(n_cfg)
+           + r" configurations of the sweep)}}",
+           r"\small", r"\setlength{\tabcolsep}{3.6pt}", r"\resizebox{\linewidth}{!}{%",
+           r"\begin{tabular}{" + spec + "}", r"\toprule",
+           r"\multirow{2}{*}{\textbf{Method}} & "
+           + " & ".join(r"\multicolumn{" + str(k) + "}{c" + ("|" if d < len(datasets) - 1
+                                                          else "") + r"}{\textbf{"
+                        + _tex(f"{ds.label} ({ds.short})") + "}}"
+                        for d, ds in enumerate(datasets)) + r" \\",
+           " ".join(r"\cmidrule(lr){" + f"{2 + d * k}-{1 + (d + 1) * k}" + "}"
+                    for d in range(len(datasets))),
+           " & " + " & ".join(col[1] for _ in datasets for col in cols) + r" \\",
+           r"\midrule"]
+    for m, (_, label) in enumerate(names):
+        tex.append(r"\textbf{" + _tex(label) + "} & "
+                   + " & ".join(marked_tex[d][m][c] for d in range(len(datasets))
+                                for c in range(k)) + r" \\")
+    tex += [r"\bottomrule", r"\end{tabular}}", r"\par\smallskip",
+            r"\begin{minipage}{0.97\linewidth}\footnotesize",
+            r"$\uparrow$: higher is better; $\downarrow$: lower is better. In every "
+            r"column the \best{boldfaced} and \second{underlined} numbers denote the "
+            r"best and the second-best method on that dataset. "
+            r"\emph{Accuracy, Precision, Recall, F1}: the cells a method replaced by "
+            r"its model (its outlier decision) against the injected outliers, over "
+            r"the cells it could read; TP = injected and replaced, FP = clean but "
+            r"replaced, FN = injected but kept, TN = clean and kept; Accuracy "
+            r"$=(\mathrm{TP}+\mathrm{TN})/(\mathrm{TP}+\mathrm{FP}+\mathrm{FN}+"
+            r"\mathrm{TN})$. \emph{NRMSE} and \emph{$R^2$}: per attribute, averaged "
+            r"over the attributes, scored against the clean values on "
+            + _tex(EVAL_TEXT[cfg.eval_set]) + ". Each number is the mean over "
+            + f"{len(cfg.ratios)} missing ratios $\\times$ {len(cfg.outlier_bounds)} "
+            + f"outlier bounds $\\times$ {len(cfg.noise_levels)} noise levels. "
+            + _datasets_note(datasets) + ".",
+            r"\end{minipage}", r"\end{table}", ""]
+    built = _write_tex(res / "table_metrics.tex", tex)
+
+    _banner(f"TABLE  outlier detection and recovery, mean over {n_cfg} configurations "
+            f"(* best, + second)")
+    for d, dataset in enumerate(datasets):
+        print(f"\n  {dataset.label} ({dataset.short})")
+        _print_table(["method"] + [col[0] for col in cols] + ["jobs"],
+                     [[label] + marked_txt[d][m] + [str(counts[d, m])]
+                      for m, (_, label) in enumerate(names)])
+    print(f"\n  table -> {res / 'table_metrics.tex'}"
+          + (f", {built}" if built.suffix == ".pdf" else "")
+          + f"; every job -> {res / 'metrics_all.csv'}")
+    return built
+
+
+# ---- table_params -----------------------------------------------------------------
+
+def _count(n: float, empty: str = "-") -> str:
+    """12 -> "12", 45_600 -> "45.6K", 1_520_000 -> "1.52M"."""
+    if not math.isfinite(n):
+        return "n/a"
+    n = int(round(n))
+    if n <= 0:
+        return empty
+    if n >= 1_000_000:
+        return f"{n / 1e6:.2f}M"
+    if n >= 1_000:
+        return f"{n / 1e3:.1f}K"
+    return str(n)
+
+
+def _span(values: Sequence[float]) -> str:
+    """One number, or "lo–hi" when the fits did not all agree."""
+    vals = sorted({int(v) for v in values})
+    if not vals:
+        return "?"
+    return str(vals[0]) if len(vals) == 1 else f"{vals[0]}–{vals[-1]}"
+
+
+def _hyper_parameters(method: str, cfg: Config,
+                      per_dataset: Sequence[Tuple[Dataset, Sequence[Dict[str, object]]]]
+                      ) -> Tuple[str, str]:
+    """(architecture and key hyper-parameters, training) of one method."""
+    K = cfg.iters
+    if method in ("dltd", "dltd_core", "td", "td_res", "cp", "cp_tcn"):
+        parts = []
+        for dataset, rows in per_dataset:
+            info = [r.get("fit_info") or {} for r in rows]
+            L, A, _ = dataset.shape
+            r1 = _span([i["rank1"] for i in info if "rank1" in i]) if any(
+                "rank1" in i for i in info) else str(TuckerTCN._mode_rank(cfg.ranks[0], L))
+            r2 = _span([i["rank2"] for i in info if "rank2" in i]) if any(
+                "rank2" in i for i in info) else str(TuckerTCN._mode_rank(cfg.ranks[1], A))
+            r3 = _span([i["rank3"] for i in info if "rank3" in i])
+            numeral = ROMAN[dataset.index] if dataset.index < len(ROMAN) else dataset.index + 1
+            parts.append(f"{numeral}: {r1}×{r2}×{r3}" if "cp" not in method
+                         else f"{numeral}: {r3}")
+        core = (("Tucker rank " if "cp" not in method else "CP rank ")
+                + ", ".join(parts))
+        prior = ("" if method in ("td", "td_res", "cp") else
+                 f"; {'bi' if cfg.bidirectional else 'uni'}directional TCN, "
+                 f"{cfg.tcn_blocks} blocks × {cfg.tcn_channels} ch, kernel "
+                 f"{cfg.tcn_kernel}, dropout {cfg.tcn_dropout:g}; prior cap {cfg.prior_cap:g}")
+        stage = "; AR(1) residual stage" if method in ("dltd", "td_res") else ""
+        return (core + prior + stage,
+                f"Adam {cfg.lr:g}, {cfg.tcn_steps} TCN steps/iter; {K} alternating iters")
+    if method == "datc":
+        return (f"3-D conv AE G + D, n = {cfg.datc_units}, width {cfg.datc_width}, "
+                f"window w = {cfg.datc_window}, λ = {cfg.datc_lambda:g}",
+                f"Adam {cfg.datc_lr:g}, batch {cfg.datc_batch} windows; {K} epochs")
+    if method == "deeptensor":
+        return (f"CP rank {cfg.dt_rank}; 3 DIP nets, width {cfg.dt_width}, "
+                f"{cfg.dt_levels} levels, skip {cfg.dt_skip}",
+                f"Adam {cfg.dt_lr:g}, full batch, {cfg.dt_steps_per_iter * K} steps "
+                f"({cfg.dt_loss})")
+    if method == "neuralcp":
+        return (f"rank R = {cfg.ncp_rank}, hidden K = {cfg.ncp_hidden}, Gaussian VI",
+                f"Adam {cfg.ncp_lr:g}, batch {cfg.ncp_batch}; {K} capped epochs")
+    if method == "trpca":
+        return ("t-SVD tensor nuclear norm + ℓ1, convex",
+                f"ADMM, ≤ {cfg.trpca_steps_per_iter * K} steps, ρ = {cfg.trpca_rho:g}")
+    if method == "costco":
+        return (f"rank {cfg.costco_rank}, nc = {cfg.costco_channels or 2 * cfg.costco_rank}"
+                f", 2 conv + MLP",
+                f"Adam {cfg.costco_lr:g}, batch {cfg.costco_batch}; {K} capped epochs")
+    if method == "ntc":
+        return (f"R = {cfg.ntc_rank}, {cfg.ntc_kernels} kernels, 3-D CNN",
+                f"Adam {cfg.ntc_lr:g}, batch {cfg.ntc_batch}; {K} capped epochs")
+    return ("", "")
+
+
+def table_params(datasets: Sequence[Dataset], cfg: Config, res: Path) -> Path:
+    """Learned parameters of every method on every dataset, with what they are."""
+    names = [(m, METHOD_LABEL[m]) for m in cfg.methods]
+    cells: List[List[Tuple[float, float]]] = []
+    texts: List[Tuple[str, str]] = []
+    for method, _ in names:
+        per_ds = []
+        grouped: List[Tuple[Dataset, List[Dict[str, object]]]] = []
         for dataset in datasets:
-            numeral = ROMAN[number] if number < len(ROMAN) else str(number + 1)
-            number += 1
-            suffix = f" (noise level η = {noise:g})" if several else ""
-            lines += [f"**Table {numeral} : NRMSE performance on {dataset.label} "
-                      f"for various missing ratio{suffix}**", "",
-                      "| " + " | ".join(header) + " |",
-                      "| " + " | ".join(["-----"] * len(header)) + " |"]
-            for bound in cfg.outlier_bounds:
-                table = index_results(rows_for(dataset.rows, bound, noise))
-                for ratio in cfg.ratios:
-                    values = [_nrmse_of(table.get((m, pct(ratio))), cfg)
-                              for m, _, _ in names]
-                    lines.append(f"| {bound:g} | {pct(ratio)}% | "
-                                 + " | ".join(_bold_best(values)) + " |")
-            lines.append("")
+            rows = [r for r in dataset.rows
+                    if r.get("ok") and r.get("method") == method]
+            grouped.append((dataset, rows))
+            counted = [r["params"] for r in rows if isinstance(r.get("params"), dict)]
+            if counted:
+                per_ds.append((float(np.median([p["network"] for p in counted])),
+                               float(np.median([p["total"] for p in counted]))))
+            else:
+                per_ds.append((float("nan"), float("nan")))
+        cells.append(per_ds)
+        texts.append(_hyper_parameters(method, cfg, grouped))
 
-    lines += ["**Legend.** " + ", ".join(f"{short} = {label}" for _, short, label in names)
-              + ".  ", "  \n".join(d.describe() for d in datasets) + ".  ",
-              f"Each cell is the NRMSE, ||x̂ − x||₂ / ||x||₂ per "
-              f"attribute, averaged over the attributes and scored on "
-              f"{EVAL_TEXT[cfg.eval_set]} against the clean values.  Lower is "
-              f"better; the best value of every row is in bold.  Every method "
-              f"ran for {cfg.iters} iterations.  ",
-              f"Outlier bound k: a share ε = {cfg.outlier_ratio:g} of the readable "
-              f"cells receives an impulse of k to {1 + cfg.outlier_spread:g}k "
-              f"standard deviations of its attribute."
-              + ("" if several else
-                 f"  Noise level η = {cfg.noise_levels[0]:g}."), ""]
-    path = out / "result1_nrmse_tables.md"
-    path.write_text("\n".join(lines), encoding="utf-8")
+    tex = [r"\begin{table}[p]", r"\centering",
+           r"\caption{\textsc{Learned parameters and hyper-parameters of every method}}",
+           r"\small", r"\setlength{\tabcolsep}{4pt}", r"\resizebox{\linewidth}{!}{%",
+           r"\begin{tabular}{l >{\raggedright\arraybackslash}p{6.4cm} "
+           r">{\raggedright\arraybackslash}p{4.4cm}|"
+           + "|".join(["cc"] * len(datasets)) + "}",
+           r"\toprule",
+           r"\multirow{2}{*}{\textbf{Method}} & \textbf{Architecture and key "
+           r"hyper-parameters} & \textbf{Training} & "
+           + " & ".join(r"\multicolumn{2}{c" + ("|" if d < len(datasets) - 1 else "")
+                        + r"}{\textbf{" + _tex(f"{ds.label} ({ds.short})") + "}}"
+                        for d, ds in enumerate(datasets)) + r" \\",
+           " & & & " + " & ".join(["Network & Total"] * len(datasets)) + r" \\",
+           r"\midrule"]
+    body = []
+    for (method, label), per_ds, (arch, train) in zip(names, cells, texts):
+        numbers = [x for net, total in per_ds for x in (_count(net, "--"), _count(total, "--"))]
+        tex.append(r"\textbf{" + _tex(label) + "} & " + _tex(arch) + " & " + _tex(train)
+                   + " & " + " & ".join(numbers) + r" \\")
+        body.append([label] + [x for net, total in per_ds
+                               for x in (_count(net), _count(total))] + [arch])
+    tex += [r"\bottomrule", r"\end{tabular}}", r"\par\smallskip",
+            r"\begin{minipage}{0.97\linewidth}\footnotesize",
+            r"\emph{Network}: every weight the method's optimiser updates in its "
+            r"neural network(s), embedding tables included (NeuralCP, CoSTCo, NTC); "
+            r"DATC counts its generator and its discriminator. \emph{Total}: adds "
+            r"the fitted factor matrices of TD-TCN ($U_1$, $U_2$, the core and "
+            r"$U_3$), which are learned but are not network weights. TRPCA-TNN is a "
+            r"convex ADMM with no learned weights. Counts that depend on the "
+            r"data-chosen rank $R_3$ are the median over the fits, and the rank "
+            r"range is given. K = $10^3$, M = $10^6$. " + _datasets_note(datasets) + ".",
+            r"\end{minipage}", r"\end{table}", ""]
+    built = _write_tex(res / "table_params.tex", tex)
 
-    _banner("RESULT 1  NRMSE averaged over the attributes "
-            f"(scored on {EVAL_TEXT[cfg.eval_set]})")
-    print("\n".join(lines))
-    print(f"  table -> {path}")
-    return path
+    _banner("TABLE  learned parameters of every method (network weights / total)")
+    _print_table(["method"] + [f"{d.label} {part}" for d in datasets
+                               for part in ("network", "total")] + ["architecture"], body)
+    print(f"\n  table -> {res / 'table_params.tex'}"
+          + (f", {built}" if built.suffix == ".pdf" else ""))
+    return built
 
+
+# ---- fig_convergence --------------------------------------------------------------
 
 # ---- Results 2 and 3: convergence ---------------------------------------------
 
@@ -4237,85 +4898,97 @@ def _finish_convergence_figure(fig, handles, title: str, note: str, ncol: int) -
                         wspace=0.42, hspace=0.62)
 
 
-def _iteration_note(cfg: Config) -> str:
-    units = "; ".join(f"{short} {ITERATION_UNIT.get(m, 'iteration')}"
-                      for m, short, _ in _method_names(cfg))
-    return ("Every method runs exactly %d iterations.  One iteration: %s.  Line: the "
-            "model at the end of each iteration (on %s sampled cells).  Large "
-            "marker: the estimate the fit returned (its entry in Result 1)."
-            % (cfg.iters, units, f"{cfg.trace_cells:,}" if cfg.trace_cells else "all"))
+def _log_ticks(ax, values: Sequence[float]) -> None:
+    """A log y axis with plain-number ticks (0.01, 0.015, 0.02, ...)."""
+    from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator
+    finite = [v for v in values if math.isfinite(v) and v > 0]
+    if not finite:
+        ax.set_yscale("log")
+        return
+    lo, hi = min(finite) / 1.15, max(finite) * 1.15
+    ax.set_yscale("log")
+    ax.set_ylim(lo, hi)
+    for subs in ((1, 1.5, 2, 2.5, 3, 4, 5, 7), (1, 2, 3, 5), (1, 2, 5), (1,)):
+        ticks = [m * 10.0 ** e for e in range(int(math.floor(math.log10(lo))) - 1,
+                                              int(math.ceil(math.log10(hi))) + 1)
+                 for m in subs if lo <= m * 10.0 ** e <= hi]
+        if len(ticks) <= 9:
+            break
+    ax.yaxis.set_major_locator(FixedLocator(ticks))
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+    ax.yaxis.set_minor_locator(NullLocator())
 
 
-def result2_convergence_all(datasets: Sequence[Dataset], cfg: Config, out: Path) -> Path:
-    """Result 2: every method's NRMSE against iterations, one panel per
-    (dataset, missing ratio), at --conv-bound and --conv-noise."""
+def fig_convergence(datasets: Sequence[Dataset], cfg: Config, res: Path) -> List[Path]:
+    """NRMSE against epochs of every method (bar --conv-exclude); one panel per
+    dataset x --conv-ratios, at the convergence scenario."""
     from matplotlib.lines import Line2D
-    plt = _mpl()
-    names = _method_names(cfg)
+    plt = _mpl_paper()
     bound, noise = convergence_scenario(cfg)
-    fig, axes = _convergence_figure(plt, len(datasets), len(cfg.ratios))
+    ratios = convergence_ratios(cfg)
+    methods = [m for m in cfg.methods if m not in cfg.conv_exclude]
+    fig, axes = plt.subplots(len(datasets), len(ratios), squeeze=False,
+                             figsize=(5.3 * len(ratios), 3.75 * len(datasets) + 0.9))
+    letters = "abcdefghijklmnopqrstuvwxyz"
     summary: List[List[str]] = []
-    lead = cfg.methods[0]
+    n = 0
     for r, dataset in enumerate(datasets):
         table = index_results(rows_for(dataset.rows, bound, noise))
-        for c, ratio in enumerate(cfg.ratios):
+        for c, ratio in enumerate(ratios):
             ax = axes[r][c]
-            drawn = 0
-            for method, short, label in names:
+            values: List[float] = []
+            for method in methods:
                 row = table.get((method, pct(ratio)))
-                slot = _slot(method)
-                ok, final = _draw_curve(ax, row, cfg, C_SERIES[slot],
-                                        DASHES[slot % len(DASHES)],
-                                        MARKERS[slot % len(MARKERS)],
-                                        2.0 if method == lead else 1.2,
-                                        4 if method == lead else 3)
-                drawn += int(ok)
-                if row and row.get("ok"):
-                    _, y = _curve(row)
-                    info = row.get("fit_info") or {}
-                    summary.append([dataset.label, f"{pct(ratio)}%", f"{short} {label}",
-                                    f"{float(row.get('budget_used', 0.0)):g}",
-                                    str(info.get("best_x", "-")),
-                                    f"{y[0]:.4f}" if y else "-",
-                                    f"{final:.4f}" if math.isfinite(final) else "-"])
-            if not drawn:
+                x, y = _curve(row)
+                if not x:
+                    continue
+                colour, dash, width = _style(method)
+                ax.plot(x, y, color=colour, linestyle=dash, linewidth=width,
+                        zorder=4 if method == cfg.methods[0] else 3)
+                values += y
+                summary.append([dataset.label, f"{pct(ratio)}%", METHOD_LABEL[method],
+                                f"{y[0]:.4f}", f"{min(y):.4f}", f"{y[-1]:.4f}",
+                                f"{_nrmse_of(row, cfg):.4f}"])
+            if not values:
                 ax.text(0.5, 0.5, "no curve cached", transform=ax.transAxes,
-                        ha="center", va="center", fontsize=7.5, color=C_INK_2)
-            _style_convergence_axis(ax, cfg, f"{dataset.label}, {pct(ratio)}% missing")
+                        ha="center", va="center", color="#777777")
+            _log_ticks(ax, values)
+            ax.set_xlim(0, cfg.iters + 1)
+            ax.grid(True, which="major")
+            ax.set_axisbelow(True)
+            ax.set_title(f"({letters[n % 26]}) {dataset.label} ({dataset.short}), "
+                         f"{pct(ratio)}% missing", loc="left", fontsize=12)
+            ax.set_xlabel("Epoch", fontsize=11.5)
+            ax.set_ylabel("NRMSE (log scale)", fontsize=11.5)
+            n += 1
+    handles = [Line2D([0], [0], color=_style(m)[0], linestyle=_style(m)[1],
+                      linewidth=_style(m)[2] + 0.6, label=METHOD_LABEL[m]) for m in methods]
+    fig.legend(handles=handles, loc="upper center", ncol=min(len(handles), 7),
+               fontsize=11, handlelength=3.2, columnspacing=2.2,
+               bbox_to_anchor=(0.5, 1.0 - 0.42 / fig.get_figheight()))
+    fig.suptitle(f"Convergence of NRMSE  (outlier bound k = {bound:g}, noise level "
+                 f"{noise:g})", fontsize=13.5, y=1.0 - 0.05 / fig.get_figheight(),
+                 va="top")
+    fig.tight_layout(rect=(0, 0, 1, 1.0 - 0.95 / fig.get_figheight()), h_pad=2.2,
+                     w_pad=2.5)
+    paths = _save(fig, plt, res, "fig_convergence", dpi=300)
 
-    handles = [Line2D([0], [0], color=C_SERIES[_slot(m)],
-                      linestyle=DASHES[_slot(m) % len(DASHES)],
-                      linewidth=2.0 if m == lead else 1.2,
-                      marker=MARKERS[_slot(m) % len(MARKERS)], markersize=5.0,
-                      markeredgecolor=C_INK, markeredgewidth=0.5,
-                      label=f"{short} {label}") for m, short, label in names]
-    _finish_convergence_figure(
-        fig, handles,
-        f"Convergence of all methods: NRMSE against iterations "
-        f"({_scenario_text(bound, noise)})", _iteration_note(cfg), min(len(handles), 7))
-    path = out / "result2_convergence_all.png"
-    fig.savefig(path, dpi=300)
-    plt.close(fig)
-
-    _banner(f"RESULT 2  convergence of all methods ({_scenario_text(bound, noise)})")
+    _banner(f"FIGURE  convergence of NRMSE ({_scenario_text(bound, noise)})")
     if summary:
-        head = ["dataset", "missing", "method", "iterations", "best iteration",
-                "NRMSE at it. 1", "final NRMSE"]
-        widths = [max(len(head[i]), *(len(line[i]) for line in summary))
-                  for i in range(len(head))]
-        print("  " + "  ".join(h.ljust(w) for h, w in zip(head, widths)))
-        for line in summary:
-            print("  " + "  ".join(v.ljust(w) for v, w in zip(line, widths)))
+        _print_table(["dataset", "missing", "method", "epoch 1", "lowest",
+                      f"epoch {cfg.iters}", "returned"], summary)
     else:
         print("  no traced job is cached for this outlier bound and noise level")
-    print(f"\n  figure -> {path}")
-    return path
+    if cfg.conv_exclude:
+        print("  left out (--conv-exclude): "
+              + ", ".join(METHOD_LABEL[m] for m in cfg.conv_exclude if m in METHOD_LABEL))
+    print(f"\n  figure -> {paths[0]}, {paths[1]}")
+    return paths
 
 
-def result3_convergence_deeptd(datasets: Sequence[Dataset], cfg: Config,
-                               out: Path) -> Path:
-    """Result 3: Deep-TD alone, one panel per (dataset, outlier bound), one line
-    per missing ratio, at --conv-noise."""
+def fig_convergence_lead(datasets: Sequence[Dataset], cfg: Config, res: Path) -> Path:
+    """TD-TCN alone: one panel per (dataset, outlier bound), one line per
+    missing ratio, at --conv-noise (fig_convergence_tdtcn.png)."""
     from matplotlib.lines import Line2D
     plt = _mpl()
     lead = "dltd" if "dltd" in cfg.methods else cfg.methods[0]
@@ -4361,12 +5034,12 @@ def result3_convergence_deeptd(datasets: Sequence[Dataset], cfg: Config,
         f"One iteration = one {ITERATION_UNIT.get(lead, 'iteration')}; {cfg.iters} "
         f"iterations.  Line: the low-rank model at each iteration.  Large marker: the "
         f"returned estimate (selected iterate after the residual stage, its entry in "
-        f"Result 1).", min(len(handles), 7))
-    path = out / "result3_convergence_deeptd.png"
+        f"table).", min(len(handles), 7))
+    path = res / "fig_convergence_tdtcn.png"
     fig.savefig(path, dpi=300)
     plt.close(fig)
 
-    _banner(f"RESULT 3  convergence of {METHOD_LABEL[lead]} ({noise_text})")
+    _banner(f"FIGURE  convergence of {METHOD_LABEL[lead]} ({noise_text})")
     if summary:
         head = ["dataset", "bound", "missing", "best iteration", "NRMSE at it. 1",
                 f"NRMSE at it. {cfg.iters}", "final NRMSE"]
@@ -4376,12 +5049,11 @@ def result3_convergence_deeptd(datasets: Sequence[Dataset], cfg: Config,
         for line in summary:
             print("  " + "  ".join(v.ljust(w) for v, w in zip(line, widths)))
     else:
-        print("  no traced Deep-TD job is cached for this noise level")
+        print(f"  no traced {METHOD_LABEL[lead]} job is cached for this noise level")
     print(f"\n  figure -> {path}")
     return path
 
-
-# ---- Result 4: runtime and memory -----------------------------------------------
+# ---- fig_runtime, fig_gpu_memory, fig_cpu_memory ----------------------------------
 
 def _cost_rows(rows: Sequence[Dict[str, object]], method: str
                ) -> List[Dict[str, object]]:
@@ -4396,112 +5068,279 @@ def _cost_rows(rows: Sequence[Dict[str, object]], method: str
     return clean or [r for r in mine if not r.get("device_fallback")] or mine
 
 
-def _nice(value: float) -> str:
-    """A bar's printed value: three significant figures, no exponent."""
-    if not math.isfinite(value):
-        return ""
-    if value >= 100:
-        return f"{value:,.0f}"
-    if value >= 10:
-        return f"{value:.1f}"
-    if value >= 1:
-        return f"{value:.2f}"
-    return f"{value:.3f}"
+def _bar_label(value: float) -> str:
+    return f"{value:.3f}" if 0 < value < 0.01 else f"{value:.2f}"
 
 
-def result4_runtime_memory(datasets: Sequence[Dataset], cfg: Config, out: Path) -> Path:
-    """Result 4: runtime and memory of one fit, by method, one bar per dataset.
+def _bar_chart(plt, datasets: Sequence[Dataset], labels: Sequence[str],
+               values: np.ndarray, ylabel: str):
+    """Methods on the x axis, one bar per dataset, the value printed on top."""
+    from matplotlib.ticker import MaxNLocator
+    n_ds, n_m = values.shape
+    fig, ax = plt.subplots(figsize=(max(8.0, 1.45 * n_m + 0.6), 4.4))
+    centre = np.arange(n_m, dtype=float)
+    width = min(0.34, 0.8 / max(1, n_ds))
+    for d, dataset in enumerate(datasets):
+        shift = (d - (n_ds - 1) / 2.0) * (width + 0.02)
+        bars = ax.bar(centre + shift, np.nan_to_num(values[d]), width,
+                      color=DATASET_COLOURS[d % len(DATASET_COLOURS)],
+                      label=f"{dataset.label} ({dataset.short})", zorder=3)
+        for bar, value in zip(bars, values[d]):
+            if math.isfinite(value):
+                ax.annotate(_bar_label(value), (bar.get_x() + bar.get_width() / 2.0,
+                                                bar.get_height()),
+                            xytext=(0, 3), textcoords="offset points", ha="center",
+                            va="bottom", fontsize=9.5, color="#444444")
+    ax.set_xticks(centre)
+    ax.set_xticklabels(labels, fontsize=11.5)
+    ax.set_xlabel("Method", fontsize=12.5)
+    ax.set_ylabel(ylabel, fontsize=12.5)
+    ax.yaxis.grid(True, zorder=0)
+    ax.set_axisbelow(True)
+    ax.tick_params(axis="x", length=0)
+    top = float(np.nanmax(values)) if np.isfinite(values).any() else 1.0
+    ticks = MaxNLocator(nbins=7).tick_values(0.0, max(top, 1e-9) * 1.1)
+    ax.set_ylim(0.0, float(ticks[-1]))
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=n_ds, fontsize=11.5,
+              handlelength=2.2, columnspacing=2.5)
+    return fig
 
-    Runtime is the wall clock of the fit with the diagnostic curve's time
-    subtracted.  CPU memory is the peak resident set size above where the job
-    started (a fresh process per job, sampled every 20 ms), which includes the
-    method's copies of the tensor.  When the fits ran on a GPU a third chart
-    gives the peak device allocation.  Each bar is the mean over the
-    configurations of the sweep.
-    """
-    plt = _mpl()
+
+def fig_cost(datasets: Sequence[Dataset], cfg: Config, res: Path) -> List[Path]:
+    """Runtime (minutes) and peak memory (GB) of one fit, by method and dataset."""
+    plt = _mpl_paper()
     names = _method_names(cfg)
     shape = (len(datasets), len(names))
-    seconds, memory, device = np.full(shape, np.nan), np.full(shape, np.nan), np.full(shape, np.nan)
+    seconds = np.full(shape, np.nan)
+    gpu = np.full(shape, np.nan)
+    host = np.full(shape, np.nan)
     count = np.zeros(shape, dtype=int)
     for d, dataset in enumerate(datasets):
         for m, (method, _, _) in enumerate(names):
             rows = _cost_rows(dataset.rows, method)
             if rows:
                 seconds[d, m] = float(np.mean([float(r["seconds"]) for r in rows]))
-                memory[d, m] = float(np.mean([float(r["memory_mb"]) for r in rows]))
-                device[d, m] = float(np.mean([float(r.get("gpu_peak_mb", 0.0)) for r in rows]))
+                gpu[d, m] = float(np.mean([float(r.get("gpu_peak_mb", 0.0) or 0.0)
+                                           for r in rows]))
+                host[d, m] = float(np.mean([float(r.get("memory_mb", 0.0) or 0.0)
+                                            for r in rows]))
                 count[d, m] = len(rows)
-    on_gpu = any(r.get("device_used") == "cuda" for d in datasets for r in d.rows)
-
-    in_minutes = bool(np.isfinite(seconds).any() and np.nanmax(seconds) >= 120.0)
-    in_gb = bool(np.isfinite(memory).any() and np.nanmax(memory) >= 2048.0)
-    panels = [("(a) Runtime of one fit",
-               f"Runtime ({'minutes' if in_minutes else 'seconds'})",
-               seconds / 60.0 if in_minutes else seconds),
-              ("(b) Peak CPU memory of one fit (RSS above the job's start)",
-               f"CPU memory ({'GB' if in_gb else 'MB'})",
-               memory / 1024.0 if in_gb else memory)]
+    on_gpu = any(r.get("device_used") == "cuda" for d in datasets
+                 for r in d.rows)
+    labels = [label for _, _, label in names]
+    paths: List[Path] = []
+    paths += _save(_bar_chart(plt, datasets, labels, seconds / 60.0,
+                              "Runtime per fit (minutes)"), plt, res, "fig_runtime", 225)
     if on_gpu:
-        panels.append(("(c) Peak GPU memory of one fit", "GPU memory (MB)", device))
+        paths += _save(_bar_chart(plt, datasets, labels, gpu / 1024.0,
+                                  "Memory usage per fit (GB)"), plt, res,
+                       "fig_gpu_memory", 225)
+    paths += _save(_bar_chart(plt, datasets, labels, host / 1024.0,
+                              "Host memory per fit (GB)"), plt, res, "fig_cpu_memory", 225)
 
-    fig, axes = plt.subplots(len(panels), 1, squeeze=False,
-                             figsize=(max(8.0, 1.3 * len(names) + 2.0), 3.3 * len(panels) + 0.6))
-    centre = np.arange(len(names), dtype=float)
-    width = 0.8 / max(1, len(datasets))
-    for ax, (title, ylabel, values) in zip(axes[:, 0], panels):
-        for d, dataset in enumerate(datasets):
-            shift = (d - (len(datasets) - 1) / 2.0) * width
-            bars = ax.bar(centre + shift, np.nan_to_num(values[d]), width * 0.92,
-                          color=C_SERIES[d % len(C_SERIES)],
-                          edgecolor=C_EDGE[d % len(C_EDGE)], linewidth=0.6,
-                          hatch=HATCHES[d % len(HATCHES)],
-                          label=f"{dataset.label}: {dataset.title}", zorder=3)
-            for bar, value in zip(bars, values[d]):
-                if math.isfinite(value):
-                    ax.annotate(_nice(value), (bar.get_x() + bar.get_width() / 2.0,
-                                               bar.get_height()),
-                                xytext=(0, 2), textcoords="offset points",
-                                ha="center", va="bottom", fontsize=6.4, color=C_INK)
-        ax.set_xticks(centre)
-        ax.set_xticklabels([f"{short}\n{label}" for _, short, label in names], fontsize=7.4)
-        ax.set_xlabel("Method", fontsize=8.4)
-        ax.set_ylabel(ylabel, fontsize=8.4)
-        ax.set_title(title, loc="left", fontsize=9.0, pad=6)
-        ax.yaxis.grid(True, zorder=0)
-        ax.set_axisbelow(True)
-        ax.margins(y=0.16)
-        ax.set_ylim(bottom=0.0)
-        ax.tick_params(axis="x", length=0)
-    handles, labels = axes[0, 0].get_legend_handles_labels()
-    if handles:
-        fig.legend(handles, labels, loc="upper center", ncol=min(3, len(handles)),
-                   fontsize=7.8, bbox_to_anchor=(0.5, 1.0), handlelength=1.8)
-    fig.text(0.5, 0.0,
-             f"Mean over the configurations of the sweep ({len(cfg.ratios)} missing "
-             f"ratios × {len(cfg.outlier_bounds)} outlier bounds × "
-             f"{len(cfg.noise_levels)} noise levels), {cfg.iters} iterations per fit; "
-             f"fits ran on the {'GPU' if on_gpu else 'CPU'}.",
-             ha="center", va="top", fontsize=7.0, color=C_INK_2)
-    fig.tight_layout(rect=(0, 0.01, 1, 0.95))
-    path = out / "result4_runtime_memory.png"
-    fig.savefig(path, dpi=300)
-    plt.close(fig)
-
-    _banner("RESULT 4  runtime and memory of one fit, mean over the sweep")
+    _banner("FIGURE  runtime and memory of one fit")
     for d, dataset in enumerate(datasets):
         print(f"\n  {dataset.describe()}")
-        print(f"  {'':4}{'method':<28}{'runtime':>12}{'CPU memory':>14}"
-              f"{'GPU memory' if on_gpu else '':>14}{'jobs':>7}")
-        for m, (_, short, label) in enumerate(names):
-            if not count[d, m]:
-                print(f"  {short:<4}{label:<28}{'-':>12}{'-':>14}{'':>14}{0:>7}")
-                continue
-            gpu = f"{device[d, m]:>11.0f} MB" if on_gpu else ""
-            print(f"  {short:<4}{label:<28}{seconds[d, m]:>10.1f} s"
-                  f"{memory[d, m]:>11.0f} MB{gpu:>14}{count[d, m]:>7}")
-    print(f"\n  figure -> {path}")
-    return path
+        _print_table(["method", "runtime (min)", "runtime (s)", "GPU peak (GB)",
+                      "host (GB)", "fits"],
+                     [[label,
+                       f"{seconds[d, m] / 60:.2f}" if count[d, m] else "-",
+                       f"{seconds[d, m]:.1f}" if count[d, m] else "-",
+                       f"{gpu[d, m] / 1024:.3f}" if count[d, m] and on_gpu else "-",
+                       f"{host[d, m] / 1024:.3f}" if count[d, m] else "-",
+                       str(count[d, m])]
+                      for m, (_, _, label) in enumerate(names)])
+    print("\n  Mean over the sweep's fits of each method (untraced ones when there are any).")
+    print("  figures -> " + ", ".join(str(p) for p in paths if p.suffix == ".png"))
+    return paths
+
+
+# ---- fig_surface_* ----------------------------------------------------------------
+
+def _load_surface(dataset: Dataset, method: str, cfg: Config
+                  ) -> Optional[Dict[str, np.ndarray]]:
+    ratio, bound, noise = surface_scenario(cfg)
+    path = (dataset.out_dir or Path(".")) / "surface" / \
+        f"{job_key(method, ratio, bound, noise)}.npz"
+    if not path.exists():
+        return None
+    try:
+        with np.load(path, allow_pickle=False) as data:
+            return {key: data[key] for key in data.files}
+    except Exception as error:
+        LOG.warning("unreadable surface window %s: %s", path, error)
+        return None
+
+
+def _range(*arrays: np.ndarray) -> Tuple[float, float]:
+    """(lo, hi) over the finite values of some arrays, padded by 4 %."""
+    finite = [a[np.isfinite(a)] for a in arrays]
+    finite = [f for f in finite if f.size]
+    if not finite:
+        return 0.0, 1.0
+    lo = float(min(f.min() for f in finite))
+    hi = float(max(f.max() for f in finite))
+    pad = 0.04 * (hi - lo) if hi > lo else 0.5
+    return lo - pad, hi + pad
+
+
+def _surface(ax, Z: np.ndarray, xs: np.ndarray, ys: np.ndarray, lims: Tuple[float, float],
+             title: str, xlabel: str, ylabel: str, zlabel: str,
+             yticklabels: Optional[Sequence[str]] = None) -> None:
+    """One 3-D surface; NaN cells (missing) are left as holes."""
+    Xg, Yg = np.meshgrid(xs, ys)
+    lo, hi = lims
+    edge = 0.12 if Z.size <= 12000 else 0.0
+    ax.plot_surface(Xg, Yg, np.asarray(Z, dtype=np.float64), cmap="viridis", vmin=lo,
+                    vmax=hi, rstride=1, cstride=1, linewidth=edge,
+                    edgecolor=(0.0, 0.0, 0.0, 0.55), antialiased=False, rasterized=True)
+    ax.set_zlim(lo, hi)
+    ax.set_title(title, fontsize=10.5, pad=0)
+    ax.set_xlabel(xlabel, fontsize=9.5, labelpad=7)
+    ax.set_ylabel(ylabel, fontsize=9.5, labelpad=6)
+    ax.set_zlabel(zlabel, fontsize=9.5, labelpad=6)
+    if yticklabels is not None:
+        ax.set_yticks(list(ys))
+        ax.set_yticklabels(list(yticklabels), fontsize=7.5)
+    ax.tick_params(labelsize=7.5, pad=1)
+    ax.view_init(elev=26, azim=-128)
+    for axis in (ax.xaxis, ax.yaxis, ax.zaxis):
+        axis.pane.set_facecolor((1.0, 1.0, 1.0, 0.0))
+        axis._axinfo["grid"]["color"] = (0.82, 0.82, 0.82, 1.0)
+
+
+def fig_surfaces(datasets: Sequence[Dataset], cfg: Config, res: Path) -> List[Path]:
+    """3-D surfaces of the data before outlier addition, after it, and after
+    outlier removal by every method; and the three mode pairs for TD-TCN."""
+    if cfg.surface_locations <= 0:
+        return []
+    plt = _mpl_paper()
+    ratio, bound, noise = surface_scenario(cfg)
+    lead = "dltd" if "dltd" in cfg.methods else cfg.methods[0]
+    scenario = (f"{pct(ratio)}% missing, outlier bound k = {bound:g}, "
+                f"noise level {noise:g}")
+    letters = "abcdefghijklmnopqrstuvwxyz"
+    paths: List[Path] = []
+    _banner(f"FIGURE  3-D surfaces before / after outlier addition and after removal "
+            f"({scenario})")
+    for dataset in datasets:
+        windows = {m: _load_surface(dataset, m, cfg) for m in cfg.methods}
+        windows = {m: w for m, w in windows.items() if w is not None}
+        if not windows:
+            print(f"\n  {dataset.label}: no surface window cached (they are written by "
+                  f"the jobs at {scenario})")
+            continue
+        base = windows.get(lead) or next(iter(windows.values()))
+        clean, corrupted = base["clean"], base["corrupted"]
+        outliers, attrs = base["outliers"], [str(a) for a in base["attributes"]]
+        locations, start = base["locations"], int(base["start"])
+        n_loc, n_attr, width = clean.shape
+        times = np.arange(start, start + width)
+        rank = np.arange(1, n_loc + 1)
+        tag = dataset.tag.split("_", 1)[0]
+        print(f"\n  {dataset.label} ({dataset.short}): window = {n_loc} best-observed "
+              f"locations x instants {start}-{start + width - 1}; "
+              f"{int(outliers.sum())} injected outliers in it")
+        summary = []
+        for method, w in windows.items():
+            est, flag = w["estimate"], w["flagged"]
+            truth = np.isfinite(clean)
+            err = []
+            for a in range(n_attr):
+                ok = truth[:, a, :]
+                scale = float(np.nanstd(clean[:, a, :])) or 1.0
+                if ok.any():
+                    err.append(float(np.sqrt(np.mean(((est[:, a, :] - clean[:, a, :])[ok]
+                                                       / scale) ** 2))))
+            summary.append([METHOD_LABEL[method], str(int((flag & outliers).sum())),
+                            str(int((flag & ~outliers).sum())),
+                            str(int((outliers & ~flag).sum())),
+                            f"{np.mean(err):.4f}" if err else "-"])
+        _print_table(["method", "outliers removed", "false removals", "outliers kept",
+                      "RMSE / sd in window"], summary)
+
+        # one figure per attribute: clean, corrupted, every method's recovery
+        n_panels = 2 + len(windows)
+        n_cols = 3
+        n_rows = int(math.ceil(n_panels / n_cols))
+        for a, attr in enumerate(attrs):
+            fig = plt.figure(figsize=(5.4 * n_cols, 4.7 * n_rows))
+            base_range = _range(clean[:, a, :])
+            panels = [("Clean data (before outlier addition)", clean[:, a, :]),
+                      ("Corrupted input (after outlier addition)", corrupted[:, a, :])]
+            panels += [(f"{METHOD_LABEL[m]} (after outlier removal)", w["estimate"][:, a, :])
+                       for m, w in windows.items()]
+            for i, (title, Z) in enumerate(panels):
+                ax = fig.add_subplot(n_rows, n_cols, i + 1, projection="3d")
+                lims = _range(clean[:, a, :], Z) if i else base_range
+                _surface(ax, Z, times, rank, lims, f"({letters[i]}) {title}",
+                         "Time (instant)", "Location", attr)
+            fig.suptitle(f"{dataset.label} ({dataset.short}), {attr}: before and after "
+                         f"outlier addition and after outlier removal ({scenario}; gaps = "
+                         f"missing cells)", fontsize=13, y=0.995)
+            fig.subplots_adjust(left=0.045, right=0.98, bottom=0.03, top=0.95,
+                                wspace=0.06, hspace=0.12)
+            safe = "".join(c if c.isalnum() else "_" for c in attr)
+            paths += _save(fig, plt, res, f"fig_surface_{tag}_{safe}", dpi=200)
+
+        # the three mode pairs, before / after outlier addition / after removal
+        if lead in windows:
+            est = windows[lead]["estimate"]
+            a_star = int(np.argmax(np.isfinite(clean).sum(axis=(0, 2))))
+            l_star = int(np.argmax(np.isfinite(clean).sum(axis=(1, 2))))
+            hits = outliers.sum(axis=(0, 1))
+            t_star = int(np.argmax(hits)) if hits.any() else width // 2
+            mu = np.array([np.nanmean(clean[:, k, :]) if np.isfinite(clean[:, k, :]).any()
+                           else 0.0 for k in range(n_attr)])
+            sd = np.array([np.nanstd(clean[:, k, :]) if np.isfinite(clean[:, k, :]).any()
+                           else 1.0 for k in range(n_attr)])
+            sd[~np.isfinite(sd) | (sd <= 0)] = 1.0
+
+            def z(cube: np.ndarray) -> np.ndarray:
+                return (cube - mu[None, :, None]) / sd[None, :, None]
+
+            stages = [("Clean (before outlier addition)", clean),
+                      ("Corrupted (after outlier addition)", corrupted),
+                      (f"{METHOD_LABEL[lead]} (after outlier removal)", est)]
+            fig = plt.figure(figsize=(16.5, 14.0))
+            i = 0
+            for row_i, (stage, cube) in enumerate(stages):
+                views = [
+                    (cube[:, a_star, :], clean[:, a_star, :], times, rank,
+                     f"locations × time, {attrs[a_star]}", "Time (instant)", "Location",
+                     attrs[a_star], None),
+                    (z(cube)[l_star], z(clean)[l_star], times, np.arange(n_attr),
+                     f"attributes × time, location {int(locations[l_star])}",
+                     "Time (instant)", "Attribute", "z-score", attrs),
+                    (z(cube)[:, :, t_star].T, z(clean)[:, :, t_star].T, rank,
+                     np.arange(n_attr), f"locations × attributes, instant {start + t_star}",
+                     "Location", "Attribute", "z-score", attrs),
+                ]
+                for Z, ref, xs, ys, what, xl, yl, zl, ytl in views:
+                    ax = fig.add_subplot(3, 3, i + 1, projection="3d")
+                    _surface(ax, Z, xs, ys, _range(ref, Z),
+                             f"({letters[i]}) {stage}\n{what}", xl, yl, zl, ytl)
+                    i += 1
+            fig.suptitle(f"{dataset.label} ({dataset.short}): the three mode pairs of the "
+                         f"tensor before and after outlier addition and after outlier "
+                         f"removal ({scenario})", fontsize=13, y=0.995)
+            fig.subplots_adjust(left=0.045, right=0.98, bottom=0.03, top=0.94,
+                                wspace=0.08, hspace=0.18)
+            paths += _save(fig, plt, res, f"fig_surface_modes_{tag}", dpi=200)
+    pngs = [p for p in paths if p.suffix == ".png"]
+    if pngs:
+        print(f"\n  {len(pngs)} figure(s) -> {res}/fig_surface_*.png (and .pdf)")
+    return paths
+
+
+def _safely(function: Callable[..., object], *args) -> bool:
+    """Draw one result; a failure is logged and the other results still appear."""
+    try:
+        function(*args)
+        return True
+    except Exception:
+        LOG.exception("%s failed", getattr(function, "__name__", function))
+        return False
 
 
 # ==============================================================================
@@ -4526,18 +5365,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
              ", ".join(f"{k:g}" for k in cfg.outlier_bounds), cfg.outlier_ratio,
              cfg.outlier_spread, ", ".join(f"{v:g}" for v in cfg.noise_levels))
     LOG.info("budget: %d iterations for every method; best iterate by %g held-out "
-             "cells; all-method curves at %s, Deep-TD curves at every bound",
-             cfg.iters, cfg.val_frac, _scenario_text(*convergence_scenario(cfg)))
+             "cells; all-method curves at %s, %s curves at every bound",
+             cfg.iters, cfg.val_frac, _scenario_text(*convergence_scenario(cfg)),
+             METHOD_LABEL["dltd"])
 
     for dataset in datasets:
         cfg_d = dataset_config(cfg, dataset)
         apply_attributes(cfg_d)
-        out_d = out / dataset.tag
+        dataset.out_dir = out / dataset.tag
         if cfg.stage in ("all", "run"):
             LOG.info("---- %s: %d job(s) in all ----", dataset.label,
                      len(cfg.methods) * len(cfg.ratios) * len(scenarios(cfg)))
-            run_experiments(cfg_d, dataset.path, out_d)
-        dataset.rows = load_results(out_d, cfg_d)
+            run_experiments(cfg_d, dataset.path, dataset.out_dir)
+        dataset.rows = load_results(dataset.out_dir, cfg_d)
 
     if not any(r.get("ok") for d in datasets for r in d.rows):
         LOG.error("no finished job under %s; nothing to draw", out)
@@ -4553,13 +5393,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
          "config": {k: (list(v) if isinstance(v, tuple) else v)
                     for k, v in vars(cfg).items()}}, indent=1))
 
-    result1_nrmse_tables(datasets, cfg, out)
-    result2_convergence_all(datasets, cfg, out)
-    result3_convergence_deeptd(datasets, cfg, out)
-    result4_runtime_memory(datasets, cfg, out)
+    res = out / "results"
+    res.mkdir(parents=True, exist_ok=True)
+    drawn = [_safely(table_nrmse, datasets, cfg, res),
+             _safely(fig_convergence, datasets, cfg, res),
+             _safely(fig_convergence_lead, datasets, cfg, res),
+             _safely(fig_cost, datasets, cfg, res),
+             _safely(table_metrics, datasets, cfg, res),
+             _safely(table_params, datasets, cfg, res),
+             _safely(fig_surfaces, datasets, cfg, res)]
     holes = sum(_report_missing(d.rows, cfg, d.label) for d in datasets)
+    print(f"\n  every table and figure is under {res}")
     print()
-    return 2 if holes else 0
+    return 2 if holes or not all(drawn) else 0
 
 
 if __name__ == "__main__":
